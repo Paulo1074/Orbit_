@@ -23,7 +23,7 @@ mediaRouter.post('/', requireAuth, rateLimit({ windowMs: 60_000, limit: 20, mess
     const key = env.SUPABASE_SERVICE_KEY;
     const headers: Record<string, string> = { apikey: key, 'Content-Type': ct, 'x-upsert': 'false' };
     if (!key.startsWith('sb_')) headers.Authorization = `Bearer ${key}`;
-    const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${env.SUPABASE_BUCKET}/${path}`, { method: 'POST', headers, body });
+    const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${env.SUPABASE_BUCKET}/${path}`, { method: 'POST', headers, body: new Uint8Array(body) });
     if (!r.ok) { console.error('Storage', r.status, await r.text()); return res.status(502).json({ error: 'Falha ao salvar o arquivo no armazenamento.' }); }
     res.json({ url: publicBase() + path, type: isImg ? 'IMAGE' : 'VIDEO' });
   });
