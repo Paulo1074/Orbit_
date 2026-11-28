@@ -1,0 +1,323 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+enum TokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+enum NotifType {
+  FOLLOW
+  LIKE
+  COMMENT
+  REPLY
+  REPOST
+  MESSAGE
+  MENTION
+}
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+enum ReportTarget {
+  USER
+  POST
+  COMMENT
+}
+
+model User {
+  id            String     @id @default(cuid())
+  username      String     @unique
+  email         String     @unique
+  name          String
+  passwordHash  String
+  birthDate     DateTime
+  avatarUrl     String?
+  bio           String     @default("")
+  link          String     @default("")
+  role          Role       @default(USER)
+  status        UserStatus @default(ACTIVE)
+  emailVerified Boolean    @default(false)
+  lastSeenAt    DateTime?
+  createdAt     DateTime   @default(now())
+
+  settings       UserSettings?
+  sessions       Session[]
+  tokens         EmailToken[]
+  posts          Post[]
+  comments       Comment[]
+  likes          Like[]
+  reposts        Repost[]
+  following      Follow[]  @relation("Follower")
+  followers      Follow[]  @relation("Following")
+  stories        Story[]
+  storyViews     StoryView[]
+  videos         Video[]
+  videoLikes     VideoLike[]
+  messages       Message[]
+  conversations  ConversationMember[]
+  notifications  Notification[] @relation("NotifTo")
+  notifsCaused   Notification[] @relation("NotifFrom")
+  reportsMade    Report[]
+  blocksMade     Block[] @relation("BlocksMade")
+  blocksReceived Block[] @relation("BlocksReceived")
+  mutesMade      Mute[]  @relation("MutesMade")
+  mutesReceived  Mute[]  @relation("MutesReceived")
+  adminActions   AdminAction[]
+}
+
+model UserSettings {
+  userId         String  @id
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  privateLikes   Boolean @default(false)
+  privateAccount Boolean @default(false)
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model EmailToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      TokenType
+  tokenHash String    @unique
+  expiresAt DateTime
+}
+
+model Post {
+  id        String        @id @default(cuid())
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  text      String
+  views     Int           @default(0)
+  createdAt DateTime      @default(now())
+  editedAt  DateTime?
+  media     PostMedia[]
+  comments  Comment[]
+  likes     Like[]
+  reposts   Repost[]
+  hashtags  PostHashtag[]
+  @@index([createdAt, id])
+  @@index([authorId, createdAt])
+}
+
+model PostMedia {
+  id     String    @id @default(cuid())
+  postId String
+  post   Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  type   MediaType
+  url    String
+  order  Int       @default(0)
+  @@index([postId])
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  postId    String
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("Replies")
+  text      String
+  createdAt DateTime  @default(now())
+  @@index([postId, createdAt])
+}
+
+model Like {
+  userId    String
+  postId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([userId, postId])
+  @@index([postId])
+}
+
+model Repost {
+  userId    String
+  postId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([userId, postId])
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  @@id([followerId, followingId])
+  @@index([followingId])
+}
+
+model Hashtag {
+  id    String        @id @default(cuid())
+  tag   String        @unique
+  posts PostHashtag[]
+}
+
+model PostHashtag {
+  postId    String
+  hashtagId String
+  post      Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag   Hashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+  @@id([postId, hashtagId])
+  @@index([hashtagId])
+}
+
+model Story {
+  id        String      @id @default(cuid())
+  authorId  String
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  type      MediaType
+  url       String
+  createdAt DateTime    @default(now())
+  expiresAt DateTime
+  views     StoryView[]
+  @@index([authorId, expiresAt])
+}
+
+model StoryView {
+  storyId  String
+  userId   String
+  story    Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  viewedAt DateTime @default(now())
+  liked    Boolean  @default(false)
+  @@id([storyId, userId])
+}
+
+model Video {
+  id        String   @id @default(cuid())
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String   @default("")
+  views     Int      @default(0)
+  watchMs   BigInt   @default(0)
+  likes     VideoLike[]
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+model Conversation {
+  id        String               @id @default(cuid())
+  createdAt DateTime             @default(now())
+  members   ConversationMember[]
+  messages  Message[]
+}
+
+model ConversationMember {
+  conversationId String
+  userId         String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime?
+  @@id([conversationId, userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  text           String       @default("")
+  mediaUrl       String?
+  mediaType      MediaType?
+  createdAt      DateTime     @default(now())
+  deletedAt      DateTime?
+  @@index([conversationId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation("NotifTo", fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User      @relation("NotifFrom", fields: [actorId], references: [id], onDelete: Cascade)
+  type      NotifType
+  postId    String?
+  read      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  @@index([userId, read, createdAt])
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  reporter   User         @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  target     ReportTarget
+  targetId   String
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  @@index([status, createdAt])
+}
+
+model Block {
+  blockerId String
+  blockedId String
+  blocker   User @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+  @@id([blockerId, blockedId])
+}
+
+model Mute {
+  muterId String
+  mutedId String
+  muter   User @relation("MutesMade", fields: [muterId], references: [id], onDelete: Cascade)
+  muted   User @relation("MutesReceived", fields: [mutedId], references: [id], onDelete: Cascade)
+  @@id([muterId, mutedId])
+}
+
+model AdminAction {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     User     @relation(fields: [adminId], references: [id])
+  action    String
+  targetId  String?
+  note      String?
+  createdAt DateTime @default(now())
+}
+
+model VideoLike {
+  userId    String
+  videoId   String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video     Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([userId, videoId])
+  @@index([videoId])
+}
